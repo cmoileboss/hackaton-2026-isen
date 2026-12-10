@@ -258,6 +258,7 @@ RÈGLES IMPORTANTES:
 
     # Appeler le LLM avec le contexte et l'historique
     logger.info("[ASK] Appel du LLM en cours...")
+    degraded_mode = False
     try:
         answer = ask_llm(
             prompt=request.question,
@@ -265,21 +266,36 @@ RÈGLES IMPORTANTES:
             max_tokens=2048,
             history=history
         )
-    except LLMTimeoutError as e:
-        logger.error(f"[ASK] Timeout LLM : {str(e)}")
-        raise HTTPException(status_code=504, detail=str(e))
-    except LLMQuotaExceededError as e:
-        logger.error(f"[ASK] Quota LLM dépassé : {str(e)}")
-        raise HTTPException(status_code=429, detail=str(e))
-    except LLMError as e:
-        logger.error(f"[ASK] Erreur LLM : {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except (LLMTimeoutError, LLMQuotaExceededError, LLMError) as e:
+        # Mode dégradé : le LLM n'est pas disponible, on affiche les chunks les plus proches
+        logger.warning(f"[ASK] LLM indisponible, passage en mode dégradé: {str(e)}")
+        degraded_mode = True
+        
+        # Construire une réponse à partir des chunks les plus proches
+        chunks_text = []
+        for i, chunk in enumerate(similar_chunks, 1):
+            doc = documents.get(chunk.document_id)
+            doc_name = doc.filename if doc else "Document inconnu"
+            doc_date = doc.document_date.isoformat() if doc and doc.document_date else "date inconnue"
+            section_title = chunk.title if hasattr(chunk, 'title') and chunk.title else "Section inconnue"
+            
+            chunks_text.append(
+                f"**Source {i} : {doc_name} - {doc_date} - {section_title}**\n\n"
+                f"{chunk.content[:500]}{'...' if len(chunk.content) > 500 else ''}"
+            )
+        
+        answer = (
+            "⚠️ **Mode dégradé** : Le service de génération de réponses est temporairement indisponible.\n\n"
+            "Voici les documents les plus pertinents trouvés pour votre question :\n\n"
+            + "\n\n---\n\n".join(chunks_text)
+        )
     
-    logger.info(f"[ASK] Réponse du LLM reçue: {len(answer)} caractères")
+    logger.info(f"[ASK] Réponse reçue: {len(answer)} caractères (mode dégradé: {degraded_mode})")
     logger.info(f"[ASK] Réponse: {answer[:200]}...")
 
     return {
         "result": answer,
+        "degraded_mode": degraded_mode,
         "sources": [
             {
                 "document_id": chunk.document_id,

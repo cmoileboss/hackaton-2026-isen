@@ -22,7 +22,7 @@ Pour quitter l'environnement virtuel, exécutez `deactivate`.
 ## Lancer l'API
 
 ```
-python -m uvicorn main:app --port 8001 --root-path  /proxy/8001
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8001 --root-path  /proxy/8001
 ```
 
 ## Lancer le front
