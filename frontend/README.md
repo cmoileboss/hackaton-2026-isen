@@ -33,18 +33,29 @@ frontend/
     └── styles/main.css
 ```
 
-## Lancer en développement
+## Lancer le front
 
 Prérequis : Node.js 20 ou plus, et l'API lancée (voir le README à la racine, port 8001).
 
 ```bash
 cd frontend
 npm install
-cp .env.example .env      # adapter BACKEND_URL si l'API n'est pas sur localhost:8001
-npm run dev               # http://localhost:3000
+npm start                 # compile puis sert le front sur le port 3000
 ```
 
-Le serveur de développement redirige `/llm`, `/database` et `/openapi.json` vers l'API : pas de configuration CORS à faire.
+- Sur la Webconsole : ouvrir `http://<adresse-de-la-VM>:13337/proxy/3000/` (avec le `/` final).
+- En local : ouvrir http://localhost:3000.
+
+Le front appelle l'API avec des chemins relatifs (`./llm/ask`, `./database/...`). Le serveur du port 3000 les redirige vers l'API (`BACKEND_URL`, par défaut `http://localhost:8001`), quel que soit le préfixe ajouté devant par un proxy. Pas de configuration CORS à faire.
+
+### Développement avec rechargement automatique
+
+```bash
+npm run dev                                  # en local : http://localhost:3000
+BASE_PATH=/absproxy/3000/ npm run dev        # Webconsole : http://<adresse-de-la-VM>:13337/absproxy/3000/
+```
+
+En mode développement, les fichiers sont demandés avec des chemins absolus : derrière la Webconsole, il faut passer par `/absproxy/3000/` (qui conserve le préfixe) et indiquer ce préfixe dans `BASE_PATH`. Avec `/proxy/3000/`, la page s'affiche mais les scripts renvoient une erreur 404.
 
 ## Mettre en production
 
@@ -71,4 +82,4 @@ server {
 }
 ```
 
-Si l'API est publiée ailleurs (par exemple derrière le proxy de la Webconsole avec `--root-path /proxy/8001`), indiquer ce préfixe dans `VITE_API_URL` avant `npm run build`.
+Le site compilé utilise des chemins relatifs : il peut aussi être servi sous un sous-chemin (par exemple `/assistant/`), à condition que les appels `<sous-chemin>/llm/...` et `<sous-chemin>/database/...` arrivent à l'API.
