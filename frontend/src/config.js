@@ -8,3 +8,4 @@ export const ANSWER_TIMEOUT_S = Number(import.meta.env.VITE_ANSWER_TIMEOUT_S) ||
 export const HEALTH_POLL_MS = 20_000;   // fréquence du contrôle de disponibilité du backend
 export const MAX_CONVERSATIONS = 30;    // conversations gardées dans le navigateur
 export const MAX_QUESTION_LENGTH = 2000; // limite fixée par QuestionRequest (backend/api/schemas.py)
+export const HISTORY_EXCHANGES = 3;     // échanges (question + réponse) précédents envoyés au LLM

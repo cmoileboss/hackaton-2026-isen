@@ -3,16 +3,16 @@ import { defineConfig, loadEnv } from "vite";
 // Le front appelle l'API avec des chemins relatifs (./llm/ask, ./database/...).
 // Le serveur Vite (dev ou preview, port 3000) les redirige vers le backend FastAPI,
 // quel que soit le préfixe ajouté devant par un proxy (ex. /proxy/3000/ de la Webconsole).
-const API_ROUTE = /\/(llm|database)\/|\/openapi\.json$/;
+const API_ROUTE = /\/(llm|database)\/|\/(health|openapi\.json)$/;
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const backend = env.BACKEND_URL || "http://localhost:8001";
 
   const apiProxy = {
-    // Toute URL contenant /llm/, /database/ ou finissant par /openapi.json part vers l'API,
-    // débarrassée de l'éventuel préfixe placé devant.
-    "^/(.*/)?(llm|database)/|/openapi\\.json$": {
+    // Toute URL contenant /llm/, /database/ ou finissant par /health ou /openapi.json part
+    // vers l'API, débarrassée de l'éventuel préfixe placé devant.
+    "^/(.*/)?(llm|database)/|/(health|openapi\\.json)$": {
       target: backend,
       changeOrigin: true,
       rewrite: path => path.slice(path.search(API_ROUTE)),

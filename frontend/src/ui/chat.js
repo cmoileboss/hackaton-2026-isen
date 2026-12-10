@@ -1,6 +1,6 @@
 /* Conversation : envoi des questions, affichage des réponses et reprise sur erreur. */
 import { askQuestion } from "../api/client.js";
-import { MAX_QUESTION_LENGTH } from "../config.js";
+import { HISTORY_EXCHANGES, MAX_QUESTION_LENGTH } from "../config.js";
 import { state } from "../state.js";
 import { t } from "../i18n/index.js";
 import { $, $$, esc } from "../utils/dom.js";
@@ -60,7 +60,8 @@ async function answer(conv, question) {
 
   let msg;
   try {
-    const data = await askQuestion(question);
+    // Échanges précédents : tous les messages sauf la question en cours, la dernière de la liste
+    const data = await askQuestion(question, previousExchanges(conv.messages.slice(0, -1)));
     msg = { role: "assistant", kind: "answer", question, data };
   } catch (err) {
     msg = { role: "assistant", kind: "error", question, data: { code: err.code || "SERVER", detail: err.detail || "" } };
@@ -76,6 +77,22 @@ async function answer(conv, question) {
   }
   setBusy(false);
   input().focus();
+}
+
+/**
+ * Historique envoyé au backend : les derniers échanges complets (question + réponse du LLM),
+ * au format { role, content } attendu par QuestionRequest.history (backend/api/schemas.py).
+ * Les questions restées sans réponse (erreur, serveur injoignable) ne sont pas envoyées.
+ */
+function previousExchanges(messages) {
+  const exchanges = [];
+  messages.forEach((m, i) => {
+    const reply = messages[i + 1];
+    if (m.role === "user" && reply?.kind === "answer" && reply.data?.answer) {
+      exchanges.push({ role: "user", content: m.content }, { role: "assistant", content: reply.data.answer });
+    }
+  });
+  return exchanges.slice(-HISTORY_EXCHANGES * 2);
 }
 
 function retry(m) {

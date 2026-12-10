@@ -6,15 +6,22 @@ Le front n'appelle que des routes qui existent déjà dans `backend/` : il n'exi
 |---|---|---|
 | `POST /llm/ask` | `backend/api/endpoints/llm_endpoints.py` | Poser une question au RAG + LLM |
 | `GET /database/document/get-by-id/{id}` | `backend/api/endpoints/database_endpoints.py` | Afficher le nom, la référence et le véhicule des documents sources |
-| `GET /openapi.json` | publié automatiquement par FastAPI | Vérifier toutes les 20 s que le serveur répond |
+| `GET /health` | `backend/main.py` | Vérifier toutes les 20 s que le serveur répond |
 
 ## POST /llm/ask
 
 Corps envoyé (schéma `QuestionRequest`, `backend/api/schemas.py`) :
 ```json
-{ "question": "Comment diagnostiquer une surchauffe moteur ?" }
+{
+  "question": "Et pour la Mistral M26 ?",
+  "history": [
+    { "role": "user", "content": "Comment diagnostiquer une surchauffe moteur ?" },
+    { "role": "assistant", "content": "Vérifier le niveau de liquide de refroidissement..." }
+  ]
+}
 ```
 La question fait 1 à 2000 caractères ; le front bloque la saisie au-delà.
+`history` contient les 3 derniers échanges complets de la conversation (réglable avec `HISTORY_EXCHANGES` dans `src/config.js`) ; les questions restées sans réponse ne sont pas envoyées.
 
 Réponse lue par le front :
 ```json
@@ -47,11 +54,23 @@ Chaque erreur, sauf « Aucun document trouvé », propose un bouton « Réessaye
 
 Le front lit dans `result` les champs `filename`, `reference_code`, `revision` et `vehicle` du document (modèle `Document`, `backend/database/models.py`). Chaque document n'est demandé qu'une fois. Si la route échoue, le front affiche simplement « Document n°{id} ».
 
+## Indice de confiance (calculé dans le front)
+
+Le backend ne renvoie pas de score. Le front estime la confiance de chaque réponse dans `src/confidence.js`, à partir des règles que le prompt impose au LLM :
+
+| Niveau affiché | Quand |
+|---|---|
+| Information absente | la réponse commence par « Je ne sais pas » |
+| Confiance faible (avec avertissement « Réponse peu certaine ») | plusieurs signaux d'incertitude, par exemple des formulations hésitantes (« probablement », « n'est pas précisé »…) et pas de ligne « Sources : » |
+| Confiance moyenne | un seul signal : une formulation hésitante, pas de ligne « Sources : », ou des documents cités absents des sources renvoyées |
+| Confiance élevée | aucun de ces signaux |
+
+C'est une estimation à partir du texte, pas une mesure. Les seuils et la liste des formulations se règlent en tête de `src/confidence.js`.
+
 ## Ce que le backend actuel ne fournit pas
 
 Ces fonctions du sujet n'ont pas de route côté backend ; le front ne les affiche donc pas pour l'instant :
 
-- indice de confiance et statut « je ne sais pas » renvoyés explicitement ;
 - bascule sur le LLM de secours et mode dégradé (recherche brute sans LLM) ;
 - filtres par véhicule ou par catégorie dans la question ;
 - enregistrement des conversations côté serveur (le front les garde dans le navigateur).

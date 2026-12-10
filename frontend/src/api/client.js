@@ -52,11 +52,13 @@ async function request(path, { method = "GET", body, timeoutS = 10 } = {}) {
 
 /**
  * Pose une question au RAG + LLM : POST /llm/ask.
- * Réponse : { answer, sources: [{ document_id, chunk_index, content_preview }], latency_ms }
+ * history : échanges précédents de la conversation, [{ role: "user" | "assistant", content }],
+ *           pour que le LLM comprenne les questions de suivi.
+ * Réponse : { answer, sources: [{ document_id, document_name, chunk_index, content_preview }], latency_ms }
  */
-export async function askQuestion(question) {
+export async function askQuestion(question, history = []) {
   const t0 = performance.now();
-  const r = await request("/llm/ask", { method: "POST", body: { question }, timeoutS: ANSWER_TIMEOUT_S });
+  const r = await request("/llm/ask", { method: "POST", body: { question, history }, timeoutS: ANSWER_TIMEOUT_S });
   return {
     answer: r.result ?? "",
     sources: Array.isArray(r.sources) ? r.sources : [],
