@@ -21,6 +21,7 @@ from transformers import AutoTokenizer
 from backend.database.database import SessionLocal
 from backend.database.repositories import DocumentRepository, DocumentChunkRepository
 from backend.llm import ask_llm
+from backend.logger import logger
 
 # Configuration
 BASE_DIR = Path("/var/hackaton/sources")
@@ -220,30 +221,76 @@ def parse_date(value: Any):
     return None
 
 
+def should_skip_document(content: str) -> tuple[bool, str]:
+    """Vérifie si le document doit être ignoré.
+    
+    Retourne (skip, raison) :
+    - (True, "brouillon") si le document contient "brouillon"
+    - (True, "à ne pas diffuser") si le document contient "à ne pas diffuser"
+    - (False, "") sinon
+    """
+    content_lower = content.lower()
+    if "brouillon" in content_lower:
+        return True, "brouillon"
+    if "à ne pas diffuser" in content_lower:
+        return True, "à ne pas diffuser"
+    return False, ""
+
+
 def process_document(path: str | Path) -> None:
     """Traite un document complet : lecture, métadonnées, chunks, sauvegarde BDD."""
     path = Path(path)
-    print(f"Traitement de: {path}")
+    logger.info(f"[CHUNK] Traitement de: {path}")
+
+    # 0. Calculer le hash du fichier pour détecter les doublons
+    file_hash = compute_file_hash(str(path))
+    
+    # Vérifier si le document existe déjà avec le même hash
+    session = SessionLocal()
+    try:
+        doc_repo = DocumentRepository(session)
+        existing_doc = doc_repo.get_by_file_hash(file_hash)
+        if existing_doc:
+            logger.info(f"[CHUNK] Document déjà en base avec le même hash, ignoré: {path.name}")
+            return
+    finally:
+        session.close()
 
     # 1. Lire le contenu du document (une seule conversion Docling)
+    logger.info(f"[CHUNK] Lecture du fichier: {path.name}")
     content, doc = convert_file(path)
     if not content or not content.strip():
+        logger.error(f"[CHUNK] Document vide: {path.name}")
         raise ValueError("document vide après lecture")
+    logger.info(f"[CHUNK] Contenu lu: {len(content)} caractères")
+
+    # 1.5. Vérifier si le document doit être ignoré (brouillon, à ne pas diffuser)
+    skip, reason = should_skip_document(content)
+    if skip:
+        logger.warning(f"[CHUNK] Document ignoré ({reason}): {path.name}")
+        return
 
     # 2. Extraire les métadonnées via LLM
+    logger.info(f"[CHUNK] Extraction des métadonnées via LLM...")
     metadata = extract_metadata_with_llm(content)
+    logger.info(f"[CHUNK] Métadonnées extraites: {metadata}")
 
     # 3. Chunks
+    logger.info(f"[CHUNK] Création des chunks...")
     chunks_data = build_chunks(path, content, doc)
     if not chunks_data:
+        logger.error(f"[CHUNK] Aucun chunk produit pour: {path.name}")
         raise ValueError("aucun chunk produit")
+    logger.info(f"[CHUNK] {len(chunks_data)} chunks créés")
 
     # 4. Embeddings
+    logger.info(f"[CHUNK] Calcul des embeddings...")
     embeddings = model.encode(
         [c["content"] for c in chunks_data], normalize_embeddings=True, batch_size=32
     )
     for chunk_data, embedding in zip(chunks_data, embeddings):
         chunk_data["embedding"] = embedding.tolist()
+    logger.info(f"[CHUNK] Embeddings calculés pour {len(chunks_data)} chunks")
 
     # 5. Sauvegarde en base
     session = SessionLocal()
@@ -269,23 +316,25 @@ def process_document(path: str | Path) -> None:
             "vehicle": metadata.get("vehicule"),
             "raw_content": content,
             "processed_content": content,
-            "file_hash": compute_file_hash(str(path))
+            "file_hash": file_hash
         }
 
         if existing_doc:
-            print(f"Document déjà existant: {path.name}, mise à jour...")
+            logger.info(f"[CHUNK] Document déjà existant: {path.name}, mise à jour...")
             chunk_repo.delete_by_document_id(existing_doc.id)
             document = doc_repo.update(existing_doc.id, **doc_data)
         else:
-            print(f"Création du document: {path.name}")
+            logger.info(f"[CHUNK] Création du document: {path.name}")
             document = doc_repo.create(**doc_data)
 
         for chunk_data in chunks_data:
             chunk_data["document_id"] = document.id
 
         created_chunks = chunk_repo.bulk_create(chunks_data)
-        print(f"Créé {len(created_chunks)} chunks pour {path.name}")
-    except Exception:
+        logger.info(f"[CHUNK] {len(created_chunks)} chunks sauvegardés pour {path.name}")
+        logger.info(f"[CHUNK] Traitement terminé: {path.name}")
+    except Exception as e:
+        logger.error(f"[CHUNK] Erreur lors du traitement de {path.name}: {e}")
         session.rollback()
         raise
     finally:
@@ -298,6 +347,7 @@ def process_all_documents(base_dir: Path = BASE_DIR) -> dict[str, Any]:
     Une erreur sur un fichier n'interrompt pas le traitement des suivants.
     Retourne {"ok": [fichiers traités], "errors": {fichier: message}}.
     """
+    logger.info(f"[CHUNK] Début du traitement de tous les documents dans {base_dir}")
     ok: list[str] = []
     errors: dict[str, str] = {}
     for file_path in list_files(base_dir):
@@ -306,8 +356,8 @@ def process_all_documents(base_dir: Path = BASE_DIR) -> dict[str, Any]:
             ok.append(str(file_path))
         except Exception as e:
             errors[str(file_path)] = f"{type(e).__name__}: {e}"
-            print(f"Erreur sur {file_path.name}: {e}")
-    print(f"Terminé : {len(ok)} fichiers traités, {len(errors)} en erreur")
+            logger.error(f"[CHUNK] Erreur sur {file_path.name}: {e}")
+    logger.info(f"[CHUNK] Terminé : {len(ok)} fichiers traités, {len(errors)} en erreur")
     return {"ok": ok, "errors": errors}
 
 

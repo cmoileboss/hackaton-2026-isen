@@ -5,6 +5,8 @@ import os
 import requests
 from openai import OpenAI
 
+from backend.logger import logger
+
 load_dotenv()
 
 API_LINK = os.getenv("API_LINK")
@@ -61,6 +63,9 @@ def ask_llm(
         messages.extend(history)
     messages.append({"role": "user", "content": message})
     
+    logger.info(f"[LLM] Appel du modèle {MODEL} avec {len(messages)} messages")
+    logger.debug(f"[LLM] Prompt: {prompt[:200]}...")
+    
     try:
         r = requests.post(
             url,
@@ -73,20 +78,28 @@ def ask_llm(
             timeout=120,
         )
     except requests.exceptions.Timeout:
+        logger.error("[LLM] Timeout après 120 secondes")
         raise LLMTimeoutError("Le LLM a mis trop de temps à répondre (timeout après 120 secondes).")
     except requests.exceptions.RequestException as e:
+        logger.error(f"[LLM] Erreur de connexion: {e}")
         raise LLMError(f"Erreur de connexion au LLM : {str(e)}")
     
     # Gérer les erreurs HTTP
     if r.status_code == 429:
+        logger.error("[LLM] Quota API dépassé (429)")
         raise LLMQuotaExceededError("Quota API dépassé. Veuillez réessayer plus tard.")
     elif r.status_code == 401:
+        logger.error("[LLM] Authentification invalide (401)")
         raise LLMError("Authentification API invalide. Vérifiez votre token.")
     elif r.status_code == 403:
+        logger.error("[LLM] Accès refusé (403)")
         raise LLMError("Accès refusé par l'API. Vérifiez vos permissions.")
     elif r.status_code >= 500:
+        logger.error(f"[LLM] Erreur serveur {r.status_code}")
         raise LLMError(f"Erreur serveur du LLM (code {r.status_code}). Réessayez plus tard.")
     
     r.raise_for_status()
-    return r.json()["choices"][0]["message"]["content"]
+    response = r.json()["choices"][0]["message"]["content"]
+    logger.info(f"[LLM] Réponse reçue: {len(response)} caractères")
+    return response
     

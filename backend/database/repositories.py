@@ -82,6 +82,10 @@ class DocumentRepository(BaseRepository[Document]):
         """Récupérer un document par son nom de fichier."""
         return self.session.query(Document).filter(Document.filename == filename).first()
 
+    def get_by_file_hash(self, file_hash: str) -> Optional[Document]:
+        """Récupérer un document par son hash SHA-256."""
+        return self.session.query(Document).filter(Document.file_hash == file_hash).first()
+
     def get_by_reference(self, reference_code: str, revision: Optional[str] = None) -> List[Document]:
         """Récupérer des documents par code de référence et optionnellement révision."""
         query = self.session.query(Document).filter(Document.reference_code == reference_code)

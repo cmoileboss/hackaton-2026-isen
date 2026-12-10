@@ -77,8 +77,8 @@ export function getDocument(id) {
   return documents.get(id);
 }
 
-/** Vérifie que le backend répond (schéma OpenAPI publié par FastAPI). */
+/** Vérifie que le backend répond via l'endpoint /health. */
 export async function ping() {
-  await request("/openapi.json", { timeoutS: 5 });
+  await request("/health", { timeoutS: 5 });
   return true;
 }

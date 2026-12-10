@@ -166,25 +166,29 @@ def ask(request: QuestionRequest, db: Session = Depends(get_db)):
     3. Envoie les chunks pertinents au LLM comme contexte
     4. Retourne la réponse du LLM
     """
-    logger.info(f"Question reçue: {request.question[:100]}...")
+    logger.info(f"[ASK] Question reçue: {request.question[:100]}...")
+    logger.info(f"[ASK] Historique: {len(request.history)} messages")
     
     # Encoder la question en vecteur
+    logger.info("[ASK] Encodage de la question en vecteur...")
     question_embedding = embedding_model.encode(
         [request.question],
         normalize_embeddings=True
     )[0]
+    logger.info("[ASK] Vecteur encodé")
 
     # Rechercher les chunks les plus similaires
+    logger.info("[ASK] Recherche sémantique en cours...")
     chunk_repo = DocumentChunkRepository(db)
     similar_chunks = chunk_repo.search_similar(
         query_embedding=question_embedding.tolist(),
         limit=5
     )
-    logger.info(f"Recherche sémantique: {len(similar_chunks)} chunks trouvés")
+    logger.info(f"[ASK] Recherche sémantique: {len(similar_chunks)} chunks trouvés")
 
     # Vérifier si le RAG est vide
     if not similar_chunks:
-        logger.warning("RAG vide : aucun chunk trouvé pour cette question")
+        logger.warning("[ASK] RAG vide : aucun chunk trouvé pour cette question")
         raise HTTPException(
             status_code=404,
             detail="Aucun document pertinent trouvé dans la base de connaissances. Veuillez d'abord ingérer des documents."
@@ -194,32 +198,40 @@ def ask(request: QuestionRequest, db: Session = Depends(get_db)):
     # En cas d'échec de la recherche lexicale, on garde uniquement les
     # résultats sémantiques (comportement d'origine).
     try:
+        logger.info("[ASK] Recherche lexicale BM25 en cours...")
         lexical_chunks = search_lexical(db, request.question, limit=5)
-        logger.info(f"Recherche lexicale: {len(lexical_chunks)} chunks trouvés")
+        logger.info(f"[ASK] Recherche lexicale: {len(lexical_chunks)} chunks trouvés")
         similar_chunks = reciprocal_rank_fusion(
             [similar_chunks, lexical_chunks],
             limit=5
         )
-        logger.info(f"Fusion RRF: {len(similar_chunks)} chunks finaux")
+        logger.info(f"[ASK] Fusion RRF: {len(similar_chunks)} chunks finaux")
     except Exception:
         db.rollback()
-        logger.exception("Recherche lexicale échouée, repli sur la recherche sémantique seule")
+        logger.exception("[ASK] Recherche lexicale échouée, repli sur la recherche sémantique seule")
 
     # Construire le contexte avec les chunks pertinents, en incluant la date du document
     if similar_chunks:
         # Récupérer les documents pour avoir les dates
+        logger.info("[ASK] Récupération des métadonnées des documents...")
         doc_ids = list(set(chunk.document_id for chunk in similar_chunks))
         documents = {doc.id: doc for doc in db.query(Document).filter(Document.id.in_(doc_ids)).all()}
+        logger.info(f"[ASK] {len(documents)} documents récupérés")
         
         context_parts = []
         for chunk in similar_chunks:
             doc = documents.get(chunk.document_id)
             doc_date = doc.document_date.isoformat() if doc and doc.document_date else "date inconnue"
             doc_name = doc.filename if doc else "nom inconnu"
+            # Utiliser le titre de la section si disponible, sinon "Section inconnue"
+            section_title = chunk.title if hasattr(chunk, 'title') and chunk.title else "Section inconnue"
+            # Format : Nom du document - Date du document - Titre de la section
+            source_label = f"{doc_name} - {doc_date} - {section_title}"
             context_parts.append(
-                f"[Source: {doc_name}, Date: {doc_date}, Chunk {chunk.chunk_index}]\n{chunk.content}"
+                f"[Source: {source_label}]\n{chunk.content}"
             )
         context = "\n\n---\n\n".join(context_parts)
+        logger.info(f"[ASK] Contexte construit: {len(context)} caractères")
     else:
         context = "Aucun document pertinent trouvé."
 
@@ -235,14 +247,17 @@ RÈGLES IMPORTANTES:
 - N'invente jamais d'informations.
 - Ne déduis pas de réponses qui ne sont pas explicitement mentionnées dans le contexte.
 - Si plusieurs documents se contredisent, PRIORISE le document avec la date la plus récente.
-- À la fin de ta réponse, cite TOUJOURS la ou les sources utilisées (nom du document) au format : "Sources : [nom_du_document]".
+- À la fin de ta réponse, cite TOUJOURS la ou les sources utilisées au format exact :
+  "Sources : Nom du document - Date du document - Titre de la section"
+  Exemple : "Sources : SPEC-V8T-002.pdf - 2025-06-15 - Configuration moteur"
 - Si la question est en français, réponds en français. Sinon, réponds en anglais."""
 
     # Convertir l'historique en format pour le LLM
     history = [{"role": msg.role, "content": msg.content} for msg in request.history] if request.history else None
+    logger.info(f"[ASK] Historique converti: {len(history) if history else 0} messages")
 
     # Appeler le LLM avec le contexte et l'historique
-    logger.info("Appel du LLM en cours...")
+    logger.info("[ASK] Appel du LLM en cours...")
     try:
         answer = ask_llm(
             prompt=request.question,
@@ -251,16 +266,17 @@ RÈGLES IMPORTANTES:
             history=history
         )
     except LLMTimeoutError as e:
-        logger.error(f"Timeout LLM : {str(e)}")
+        logger.error(f"[ASK] Timeout LLM : {str(e)}")
         raise HTTPException(status_code=504, detail=str(e))
     except LLMQuotaExceededError as e:
-        logger.error(f"Quota LLM dépassé : {str(e)}")
+        logger.error(f"[ASK] Quota LLM dépassé : {str(e)}")
         raise HTTPException(status_code=429, detail=str(e))
     except LLMError as e:
-        logger.error(f"Erreur LLM : {str(e)}")
+        logger.error(f"[ASK] Erreur LLM : {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
     
-    logger.info("Réponse du LLM reçue")
+    logger.info(f"[ASK] Réponse du LLM reçue: {len(answer)} caractères")
+    logger.info(f"[ASK] Réponse: {answer[:200]}...")
 
     return {
         "result": answer,
@@ -268,6 +284,8 @@ RÈGLES IMPORTANTES:
             {
                 "document_id": chunk.document_id,
                 "document_name": documents.get(chunk.document_id).filename if documents.get(chunk.document_id) else "nom inconnu",
+                "document_date": documents.get(chunk.document_id).document_date.isoformat() if documents.get(chunk.document_id) and documents.get(chunk.document_id).document_date else None,
+                "section_title": chunk.title if hasattr(chunk, 'title') and chunk.title else None,
                 "chunk_index": chunk.chunk_index,
                 "content_preview": chunk.content[:200] + "..." if len(chunk.content) > 200 else chunk.content
             }
