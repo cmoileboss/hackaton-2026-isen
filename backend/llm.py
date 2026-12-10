@@ -12,6 +12,21 @@ API_TOKEN = os.getenv("API_TOKEN")
 MODEL = os.getenv("MODEL")
 
 
+class LLMError(Exception):
+    """Erreur lors de l'appel au LLM."""
+    pass
+
+
+class LLMTimeoutError(LLMError):
+    """Timeout lors de l'appel au LLM."""
+    pass
+
+
+class LLMQuotaExceededError(LLMError):
+    """Quota dépassé lors de l'appel au LLM."""
+    pass
+
+
 def ask_llm(
     prompt: str,
     content: str | None = None,
@@ -37,19 +52,36 @@ def ask_llm(
     url = API_LINK.rstrip("/")
     if not url.endswith("/chat/completions"):
         url += "/chat/completions"
-    r = requests.post(
-        url,
-        headers={"Authorization": f"Bearer {API_TOKEN}"},
-        json={
-            "model": MODEL,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": message},
-            ],
-            "max_tokens": max_tokens,
-        },
-        timeout=120,
-    )
+    
+    try:
+        r = requests.post(
+            url,
+            headers={"Authorization": f"Bearer {API_TOKEN}"},
+            json={
+                "model": MODEL,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": message},
+                ],
+                "max_tokens": max_tokens,
+            },
+            timeout=120,
+        )
+    except requests.exceptions.Timeout:
+        raise LLMTimeoutError("Le LLM a mis trop de temps à répondre (timeout après 120 secondes).")
+    except requests.exceptions.RequestException as e:
+        raise LLMError(f"Erreur de connexion au LLM : {str(e)}")
+    
+    # Gérer les erreurs HTTP
+    if r.status_code == 429:
+        raise LLMQuotaExceededError("Quota API dépassé. Veuillez réessayer plus tard.")
+    elif r.status_code == 401:
+        raise LLMError("Authentification API invalide. Vérifiez votre token.")
+    elif r.status_code == 403:
+        raise LLMError("Accès refusé par l'API. Vérifiez vos permissions.")
+    elif r.status_code >= 500:
+        raise LLMError(f"Erreur serveur du LLM (code {r.status_code}). Réessayez plus tard.")
+    
     r.raise_for_status()
     return r.json()["choices"][0]["message"]["content"]
     
