@@ -11,3 +11,4 @@ psycopg2-binary
 psycopg
 sentence-transformers
 bm25s[full]
+pgvector

@@ -14,7 +14,7 @@ from backend.api.schemas import QuestionRequest
 from backend.llm import ask_llm
 from backend.database.database import get_db
 from backend.database.repositories import DocumentChunkRepository
-from backend.database.models import DocumentChunk  # AJOUT : adapter le chemin si le modèle est ailleurs
+from backend.database.models import Document, DocumentChunk
 from backend.logger import logger
 from sentence_transformers import SentenceTransformer
 
@@ -197,12 +197,21 @@ def ask(request: QuestionRequest, db: Session = Depends(get_db)):
         db.rollback()
         logger.exception("Recherche lexicale échouée, repli sur la recherche sémantique seule")
 
-    # Construire le contexte avec les chunks pertinents
+    # Construire le contexte avec les chunks pertinents, en incluant la date du document
     if similar_chunks:
-        context = "\n\n---\n\n".join([
-            f"[Document ID: {chunk.document_id}, Chunk {chunk.chunk_index}]\n{chunk.content}"
-            for chunk in similar_chunks
-        ])
+        # Récupérer les documents pour avoir les dates
+        doc_ids = list(set(chunk.document_id for chunk in similar_chunks))
+        documents = {doc.id: doc for doc in db.query(Document).filter(Document.id.in_(doc_ids)).all()}
+        
+        context_parts = []
+        for chunk in similar_chunks:
+            doc = documents.get(chunk.document_id)
+            doc_date = doc.document_date.isoformat() if doc and doc.document_date else "date inconnue"
+            doc_name = doc.filename if doc else "nom inconnu"
+            context_parts.append(
+                f"[Source: {doc_name}, Date: {doc_date}, Chunk {chunk.chunk_index}]\n{chunk.content}"
+            )
+        context = "\n\n---\n\n".join(context_parts)
     else:
         context = "Aucun document pertinent trouvé."
 
@@ -212,7 +221,13 @@ def ask(request: QuestionRequest, db: Session = Depends(get_db)):
 CONTEXTE:
 {context}
 
-Si l'information n'est pas dans le contexte, indique-le clairement."""
+RÈGLES IMPORTANTES:
+- Réponds UNIQUEMENT en utilisant les informations du contexte fourni ci-dessus.
+- Si la réponse à la question ne se trouve PAS dans le contexte, réponds exactement : "Je ne sais pas."
+- N'invente jamais d'informations.
+- Ne déduis pas de réponses qui ne sont pas explicitement mentionnées dans le contexte.
+- Si plusieurs documents se contredisent, PRIORISE le document avec la date la plus récente.
+- À la fin de ta réponse, cite TOUJOURS la ou les sources utilisées (nom du document) au format : "Sources : [nom_du_document]"."""
 
     # Appeler le LLM avec le contexte
     logger.info("Appel du LLM en cours...")
@@ -228,6 +243,7 @@ Si l'information n'est pas dans le contexte, indique-le clairement."""
         "sources": [
             {
                 "document_id": chunk.document_id,
+                "document_name": documents.get(chunk.document_id).filename if documents.get(chunk.document_id) else "nom inconnu",
                 "chunk_index": chunk.chunk_index,
                 "content_preview": chunk.content[:200] + "..." if len(chunk.content) > 200 else chunk.content
             }
