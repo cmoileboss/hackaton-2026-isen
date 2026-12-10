@@ -7,11 +7,11 @@ from dataclasses import dataclass
 
 import bm25s
 import Stemmer
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.api.schemas import QuestionRequest
-from backend.llm import ask_llm
+from backend.llm import ask_llm, LLMError, LLMTimeoutError, LLMQuotaExceededError
 from backend.database.database import get_db
 from backend.database.repositories import DocumentChunkRepository
 from backend.database.models import Document, DocumentChunk
@@ -182,6 +182,14 @@ def ask(request: QuestionRequest, db: Session = Depends(get_db)):
     )
     logger.info(f"Recherche sémantique: {len(similar_chunks)} chunks trouvés")
 
+    # Vérifier si le RAG est vide
+    if not similar_chunks:
+        logger.warning("RAG vide : aucun chunk trouvé pour cette question")
+        raise HTTPException(
+            status_code=404,
+            detail="Aucun document pertinent trouvé dans la base de connaissances. Veuillez d'abord ingérer des documents."
+        )
+
     # AJOUT : recherche lexicale puis fusion avec les résultats sémantiques.
     # En cas d'échec de la recherche lexicale, on garde uniquement les
     # résultats sémantiques (comportement d'origine).
@@ -231,11 +239,22 @@ RÈGLES IMPORTANTES:
 
     # Appeler le LLM avec le contexte
     logger.info("Appel du LLM en cours...")
-    answer = ask_llm(
-        prompt=request.question,
-        system=system_prompt,
-        max_tokens=2048
-    )
+    try:
+        answer = ask_llm(
+            prompt=request.question,
+            system=system_prompt,
+            max_tokens=2048
+        )
+    except LLMTimeoutError as e:
+        logger.error(f"Timeout LLM : {str(e)}")
+        raise HTTPException(status_code=504, detail=str(e))
+    except LLMQuotaExceededError as e:
+        logger.error(f"Quota LLM dépassé : {str(e)}")
+        raise HTTPException(status_code=429, detail=str(e))
+    except LLMError as e:
+        logger.error(f"Erreur LLM : {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+    
     logger.info("Réponse du LLM reçue")
 
     return {
