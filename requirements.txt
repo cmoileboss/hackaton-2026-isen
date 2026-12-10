@@ -1,1 +1,13 @@
 
+openai
+python-dotenv
+requests
+pytest
+docling
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+psycopg
+sentence-transformers
+bm25s[full]

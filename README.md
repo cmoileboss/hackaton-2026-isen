@@ -4,10 +4,8 @@ Projet du groupe Les Petits Pédestres pour le hackaton du 10 décembre 2026.
 
 ## Installation
 
-Installez [Python 3.14](https://www.python.org/downloads/). Depuis la racine du projet, créez et activez un environnement virtuel avec Python 3.14 :
-
-```powershell
-py -3.14 -m venv .venv
+```
+py -3.10.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -19,3 +17,10 @@ python -m pip install -r requirements.txt
 ```
 
 Pour quitter l'environnement virtuel, exécutez `deactivate`.
+
+
+## Lancer l'API
+
+```
+python -m uvicorn main:app --port 8001 --root-path  /proxy/8001
+```
