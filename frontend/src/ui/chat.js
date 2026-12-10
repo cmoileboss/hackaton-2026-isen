@@ -63,8 +63,8 @@ async function answer(conv, question) {
     const data = await askQuestion(question);
     msg = { role: "assistant", kind: "answer", question, data };
   } catch (err) {
-    msg = { role: "assistant", kind: "error", question, data: { code: err.code || "SERVER", detail: err.code === "INVALID" ? err.message : "" } };
-    refreshHealth();
+    msg = { role: "assistant", kind: "error", question, data: { code: err.code || "SERVER", detail: err.detail || "" } };
+    if (err.code === "NETWORK") refreshHealth();
   }
 
   wait.remove();

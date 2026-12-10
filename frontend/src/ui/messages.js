@@ -54,6 +54,11 @@ export function botMessage(m, { onRetry }) {
 }
 
 function errorBody(d) {
+  // Aucun document trouvé : ce n'est pas une panne, la documentation ne couvre pas la question
+  if (d.code === "EMPTY") {
+    return `<div class="note warn"><strong>${esc(t("emptyTitle"))}</strong><span>${esc(t("err_EMPTY"))}</span>
+      ${d.detail ? `<span class="muted">${esc(d.detail)}</span>` : ""}</div>`;
+  }
   const message = has("err_" + d.code) ? t("err_" + d.code) : t("err_SERVER");
   return `<div class="note danger"><strong>${esc(t("err_title"))}</strong><span>${esc(message)}</span>
     ${d.detail ? `<span class="muted">${esc(d.detail)}</span>` : ""}

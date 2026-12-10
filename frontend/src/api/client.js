@@ -2,20 +2,27 @@
 import { API_URL, ANSWER_TIMEOUT_S } from "../config.js";
 
 export class ApiError extends Error {
-  /** code : NETWORK | TIMEOUT | INVALID | SERVER | NOT_FOUND */
-  constructor(code, message, status) {
+  /**
+   * code   : NETWORK | TIMEOUT | QUOTA | EMPTY | INVALID | NOT_FOUND | SERVER
+   * detail : message renvoyé par le backend (champ « detail » de FastAPI), s'il y en a un
+   */
+  constructor(code, message, status, detail = "") {
     super(message || code);
     this.code = code;
     this.status = status;
+    this.detail = detail;
   }
 }
 
-function codeFor(status) {
-  if (status === 404) return "NOT_FOUND";
+function codeFor(status, detail) {
+  // 404 avec un message : /llm/ask n'a trouvé aucun document (RAG vide).
+  // 404 « Not Found » : la route n'existe pas (mauvaise adresse d'API).
+  if (status === 404) return detail && detail !== "Not Found" ? "EMPTY" : "NOT_FOUND";
   if (status === 422) return "INVALID";        // validation Pydantic (question vide ou trop longue)
+  if (status === 429) return "QUOTA";          // quota du LLM dépassé
   if (status === 502 || status === 503) return "NETWORK";   // proxy qui n'atteint pas le backend
-  if (status === 504) return "TIMEOUT";
-  return "SERVER";                              // 500 : erreur du RAG ou du LLM
+  if (status === 504) return "TIMEOUT";        // le LLM n'a pas répondu à temps
+  return "SERVER";                              // 500 : erreur du LLM ou du serveur
 }
 
 async function request(path, { method = "GET", body, timeoutS = 10 } = {}) {
@@ -38,7 +45,7 @@ async function request(path, { method = "GET", body, timeoutS = 10 } = {}) {
       const d = (await res.json()).detail;
       detail = typeof d === "string" ? d : "";
     } catch { /* corps vide ou non JSON */ }
-    throw new ApiError(codeFor(res.status), detail || `${res.status} ${res.statusText}`, res.status);
+    throw new ApiError(codeFor(res.status, detail), detail || `${res.status} ${res.statusText}`, res.status, detail);
   }
   return res.json();
 }

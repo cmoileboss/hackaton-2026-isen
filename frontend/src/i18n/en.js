@@ -34,7 +34,10 @@ export default {
   err_title: "The question did not go through",
   err_NETWORK: "The server is not answering. Check that the API is running, then try again.",
   err_TIMEOUT: "The answer took too long: the LLM is slow to respond. Try again.",
+  err_QUOTA: "LLM call quota exceeded. Wait a moment, then try again.",
   err_INVALID: "The question was not accepted by the server.",
+  emptyTitle: "No document found",
+  err_EMPTY: "The documentation contains no passage related to this question.",
   err_NOT_FOUND: "API route not found: check the configured address (VITE_API_URL).",
   err_SERVER: "The server ran into an error (document search or LLM unavailable). Try again.",
 };

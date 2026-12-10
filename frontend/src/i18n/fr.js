@@ -38,7 +38,10 @@ export default {
   err_title: "La question n'a pas abouti",
   err_NETWORK: "Le serveur ne répond pas. Vérifiez que l'API est démarrée, puis réessayez.",
   err_TIMEOUT: "Le délai de réponse est dépassé : le LLM met trop de temps à répondre. Réessayez.",
+  err_QUOTA: "Quota d'appels au LLM dépassé. Patientez quelques instants, puis réessayez.",
   err_INVALID: "La question n'a pas été acceptée par le serveur.",
+  emptyTitle: "Aucun document trouvé",
+  err_EMPTY: "La documentation ne contient aucun passage en rapport avec cette question.",
   err_NOT_FOUND: "La route de l'API est introuvable : vérifiez l'adresse configurée (VITE_API_URL).",
   err_SERVER: "Le serveur a rencontré une erreur (recherche documentaire ou LLM indisponible). Réessayez.",
 };

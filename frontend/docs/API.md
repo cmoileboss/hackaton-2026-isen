@@ -30,15 +30,18 @@ Réponse lue par le front :
 
 Erreurs :
 
-| Code HTTP | Message affiché |
-|---|---|
-| pas de réponse / 502 / 503 | Serveur injoignable |
-| délai dépassé (150 s par défaut) / 504 | Le LLM met trop de temps à répondre |
-| 422 | Question refusée par le serveur |
-| 404 | Route introuvable : vérifier `VITE_API_URL` |
-| 500 | Erreur du serveur (recherche documentaire ou LLM) |
+| Code HTTP | Cas côté backend | Message affiché |
+|---|---|---|
+| 404 avec un `detail` | aucun chunk trouvé (RAG vide) | « Aucun document trouvé » (avertissement, pas une panne) |
+| 404 `Not Found` | route inexistante | Route introuvable : vérifier `VITE_API_URL` |
+| 429 | `LLMQuotaExceededError` | Quota du LLM dépassé |
+| 504, ou pas de réponse sous 150 s | `LLMTimeoutError` | Le LLM met trop de temps à répondre |
+| 500 | `LLMError` ou erreur serveur | Erreur du serveur |
+| 422 | question vide ou trop longue | Question refusée par le serveur |
+| pas de réponse / 502 / 503 | API arrêtée | Serveur injoignable |
 
-Chaque erreur propose un bouton « Réessayer ».
+Le message renvoyé par le backend dans `detail` est affiché sous le message principal.
+Chaque erreur, sauf « Aucun document trouvé », propose un bouton « Réessayer ».
 
 ## GET /database/document/get-by-id/{id}
 
