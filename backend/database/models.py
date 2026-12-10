@@ -91,6 +91,7 @@ class DocumentChunk(Base):
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
 
     chunk_index: Mapped[int] = mapped_column(Integer)  # 0, 1, 2...
+    title: Mapped[str | None] = mapped_column(String(500))  # titre de la section
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIM))
 

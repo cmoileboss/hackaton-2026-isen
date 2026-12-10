@@ -161,6 +161,19 @@ def chunk_plain_text(text: str, max_tokens: int = MAX_TOKENS) -> list[str]:
     return chunks
 
 
+def extract_section_title(text: str) -> str | None:
+    """Extrait le titre de section d'un chunk (markdown #, ##, ###)."""
+    lines = text.strip().split("\n")
+    for line in lines[:5]:  # Chercher dans les 5 premières lignes
+        line = line.strip()
+        if line.startswith("#"):
+            # Enlever les # et espaces
+            title = line.lstrip("#").strip()
+            if title:
+                return title[:500]  # Limiter à 500 caractères
+    return None
+
+
 def build_chunks(path: Path, content: str, doc) -> list[dict[str, Any]]:
     """Prépare les chunks selon le type de fichier."""
     suffix = path.suffix.lower()
@@ -168,15 +181,31 @@ def build_chunks(path: Path, content: str, doc) -> list[dict[str, Any]]:
     if suffix in IMAGE_EXTENSIONS:
         # Image : un seul chunk avec tout le contenu
         texts = [content]
+        titles = [None]
     elif doc is None:
         # TXT / JSON : découpage par tokens
         texts = chunk_plain_text(content)
+        titles = [extract_section_title(t) for t in texts]
     else:
         # Docling : chunking hybride, texte contextualisé (titres de section inclus)
-        texts = [_chunker.contextualize(chunk=c) for c in _chunker.chunk(dl_doc=doc)]
+        chunks = list(_chunker.chunk(dl_doc=doc))
+        texts = [_chunker.contextualize(chunk=c) for c in chunks]
+        # Extraire les titres depuis les chunks Docling
+        titles = []
+        for c in chunks:
+            # Docling peut avoir des métadonnées avec le titre
+            title = None
+            if hasattr(c, "meta") and c.meta:
+                title = getattr(c.meta, "headings", None) or getattr(c.meta, "title", None)
+            if not title:
+                title = extract_section_title(c.text)
+            titles.append(title[:500] if title else None)
 
-    texts = [t for t in texts if t and t.strip()]
-    return [{"chunk_index": i, "content": t} for i, t in enumerate(texts)]
+    # Filtrer les chunks vides
+    filtered = [(t, title) for t, title in zip(texts, titles) if t and t.strip()]
+    texts, titles = zip(*filtered) if filtered else ([], [])
+
+    return [{"chunk_index": i, "title": title, "content": t} for i, (t, title) in enumerate(zip(texts, titles))]
 
 
 def parse_date(value: Any):

@@ -33,11 +33,13 @@ def ask_llm(
     system: str = "Tu es un assistant utile.",
     image_path: str | None = None,
     max_tokens: int = 1024,
+    history: list[dict] | None = None,
 ) -> str:
     """Interroge le LLM.
 
     prompt : l'instruction ; content : le contenu à analyser (texte d'un document...).
     Si image_path est fourni, l'image est envoyée au modèle (vision).
+    history : liste de messages précédents [{"role": "user"|"assistant", "content": "..."}].
     """
     text = prompt if content is None else f"{prompt}\n\n{content}"
     message = text
@@ -53,16 +55,19 @@ def ask_llm(
     if not url.endswith("/chat/completions"):
         url += "/chat/completions"
     
+    # Construire la liste des messages avec l'historique
+    messages = [{"role": "system", "content": system}]
+    if history:
+        messages.extend(history)
+    messages.append({"role": "user", "content": message})
+    
     try:
         r = requests.post(
             url,
             headers={"Authorization": f"Bearer {API_TOKEN}"},
             json={
                 "model": MODEL,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": message},
-                ],
+                "messages": messages,
                 "max_tokens": max_tokens,
             },
             timeout=120,

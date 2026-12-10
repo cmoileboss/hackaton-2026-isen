@@ -235,15 +235,20 @@ RÈGLES IMPORTANTES:
 - N'invente jamais d'informations.
 - Ne déduis pas de réponses qui ne sont pas explicitement mentionnées dans le contexte.
 - Si plusieurs documents se contredisent, PRIORISE le document avec la date la plus récente.
-- À la fin de ta réponse, cite TOUJOURS la ou les sources utilisées (nom du document) au format : "Sources : [nom_du_document]"."""
+- À la fin de ta réponse, cite TOUJOURS la ou les sources utilisées (nom du document) au format : "Sources : [nom_du_document]".
+- Si la question est en français, réponds en français. Sinon, réponds en anglais."""
 
-    # Appeler le LLM avec le contexte
+    # Convertir l'historique en format pour le LLM
+    history = [{"role": msg.role, "content": msg.content} for msg in request.history] if request.history else None
+
+    # Appeler le LLM avec le contexte et l'historique
     logger.info("Appel du LLM en cours...")
     try:
         answer = ask_llm(
             prompt=request.question,
             system=system_prompt,
-            max_tokens=2048
+            max_tokens=2048,
+            history=history
         )
     except LLMTimeoutError as e:
         logger.error(f"Timeout LLM : {str(e)}")
