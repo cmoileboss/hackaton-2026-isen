@@ -24,6 +24,21 @@ export default {
   sugg2: "Quelle est la procédure de vidange d'huile de la Mistral M26 ?",
   sugg3: "Quelles sont les spécifications du moteur V8T ?",
 
+  // Indice de confiance
+  conf_high: "Confiance élevée", conf_medium: "Confiance moyenne", conf_low: "Confiance faible",
+  conf_unknown: "Information absente",
+  confTitle: "Confiance estimée d'après la réponse (formulation, sources citées).",
+  lowConfTitle: "Réponse peu certaine",
+  lowConfText: "Vérifiez le document source avant d'intervenir.",
+  confHedging: "La réponse contient des formulations hésitantes.",
+  confNoCitation: "La réponse ne cite pas ses sources.",
+  confCitationMismatch: "Les documents cités ne correspondent pas aux sources trouvées.",
+  confNoSources: "Aucun passage de la documentation n'a été trouvé.",
+  confEmpty: "La réponse est vide.",
+  unknownTitle: "Je ne sais pas",
+  unknownText: "La documentation ne contient pas cette information. Reformulez la question ou consultez l'ingénieur responsable.",
+  closestSources: "Passages les plus proches (non utilisés pour répondre)",
+
   // Réponses
   sources: "Sources",
   noSources: "Aucun passage de la documentation n'a été trouvé pour cette question.",

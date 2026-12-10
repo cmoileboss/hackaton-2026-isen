@@ -1,5 +1,6 @@
 /* Rendu des messages : question de l'utilisateur, réponse avec ses sources, erreur. */
 import { getDocument } from "../api/client.js";
+import { estimateConfidence, LEVELS } from "../confidence.js";
 import { t, has } from "../i18n/index.js";
 import { $, $$, esc } from "../utils/dom.js";
 
@@ -27,13 +28,13 @@ export function botMessage(m, { onRetry }) {
   el.className = "msg bot";
   const d = m.data || {};
   const isAnswer = m.kind === "answer";
+  const confidence = isAnswer ? estimateConfidence(d.answer, d.sources) : null;
 
-  const body = isAnswer
-    ? `<div class="answer">${formatAnswer(d.answer)}</div>${sources(d.sources)}`
-    : errorBody(d);
+  const body = isAnswer ? answerBody(d, confidence) : errorBody(d);
 
   el.innerHTML = `<div class="content">${body}
     <div class="meta">
+      ${isAnswer ? confidenceBadge(confidence) : ""}
       ${isAnswer && d.latency_ms != null ? `<span>${(d.latency_ms / 1000).toFixed(1)} s</span>` : ""}
       ${isAnswer ? `<span class="actions"><button class="link-btn" data-copy>${esc(t("copy"))}</button></span>` : ""}
     </div></div>`;
@@ -53,6 +54,27 @@ export function botMessage(m, { onRetry }) {
   return el;
 }
 
+/** Réponse du LLM, avec un avertissement si elle est peu certaine. */
+function answerBody(d, confidence) {
+  // « Je ne sais pas » : la documentation ne contient pas la réponse
+  if (confidence.level === LEVELS.UNKNOWN) {
+    return `<div class="note warn"><strong>${esc(t("unknownTitle"))}</strong><span>${esc(t("unknownText"))}</span></div>
+      ${sources(d.sources, t("closestSources"))}`;
+  }
+  const warning = confidence.level === LEVELS.LOW
+    ? `<div class="note warn"><strong>${esc(t("lowConfTitle"))}</strong><span>${esc(t("lowConfText"))}</span>
+        ${confidence.reasons.length ? `<ul class="reasons">${confidence.reasons.map(r => `<li>${esc(t(r))}</li>`).join("")}</ul>` : ""}</div>`
+    : "";
+  return `<div class="answer">${formatAnswer(d.answer)}</div>${warning}${sources(d.sources)}`;
+}
+
+/** Pastille de confiance affichée sous la réponse ; le détail des raisons est en infobulle. */
+function confidenceBadge(confidence) {
+  const label = t("conf_" + confidence.level);
+  const tip = [t("confTitle"), ...confidence.reasons.map(r => "• " + t(r))].join("\n");
+  return `<span class="conf ${confidence.level}" title="${esc(tip)}"><span class="dot"></span>${esc(label)}</span>`;
+}
+
 function errorBody(d) {
   // Aucun document trouvé : ce n'est pas une panne, la documentation ne couvre pas la question
   if (d.code === "EMPTY") {
@@ -66,12 +88,12 @@ function errorBody(d) {
 }
 
 /** Liste des passages utilisés par le LLM (sources renvoyées par /llm/ask). */
-function sources(list) {
+function sources(list, title = t("sources")) {
   if (!list?.length) return `<p class="muted">${esc(t("noSources"))}</p>`;
-  return `<div class="sources-title">${esc(t("sources"))}</div><div class="sources">${list.map((s, i) => `
+  return `<div class="sources-title">${esc(title)}</div><div class="sources">${list.map((s, i) => `
     <button class="source" aria-expanded="false">
       <span class="n">${i + 1}</span>
-      <span class="sec"><span class="doc" data-doc-id="${esc(s.document_id)}">${esc(t("documentN", { id: s.document_id }))}</span>
+      <span class="sec"><span class="doc" data-doc-id="${esc(s.document_id)}">${esc(s.document_name && s.document_name !== "nom inconnu" ? s.document_name : t("documentN", { id: s.document_id }))}</span>
         — ${esc(t("passageN", { n: Number(s.chunk_index) + 1 }))}<span class="doc-meta" data-doc-meta="${esc(s.document_id)}"></span></span>
     </button>
     <div class="src-excerpt" hidden>${esc(s.content_preview || "")}</div>`).join("")}</div>`;

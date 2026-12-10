@@ -88,6 +88,13 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .cite { font-size: 10.5px; font-weight: 600; color: var(--accent); vertical-align: super; margin-left: 1px; }
 
 .meta { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--text-3); }
+/* Indice de confiance : pastille colorée sous la réponse */
+.meta .conf { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+.meta .conf .dot { background: currentColor; }
+.meta .conf.high { color: var(--ok); }
+.meta .conf.medium { color: var(--warn); }
+.meta .conf.low, .meta .conf.unknown { color: var(--danger); }
+.note .reasons { color: var(--text-3); font-size: 12.5px; }
 .meta .actions { margin-left: auto; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
 .msg.bot:hover .meta .actions, .meta .actions:focus-within { opacity: 1; }
 .link-btn { background: none; border: 0; cursor: pointer; color: var(--text-3); font-size: 12px; padding: 2px 6px; border-radius: 5px; }
