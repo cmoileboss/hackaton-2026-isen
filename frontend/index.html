@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant technique de stand</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="moon" aria-hidden="true"></span><span data-i18n="brand"></span></div>
+    <button class="nav-item new" id="newChat" data-i18n="newChat"></button>
+
+    <div class="history">
+      <div class="section-title" data-i18n="history"></div>
+      <ul class="convs" id="convs"></ul>
+    </div>
+
+    <div class="side-foot">
+      <div class="foot-links">
+        <div class="health" id="health" aria-live="polite"></div>
+        <button class="link" id="langToggle" aria-label="Langue / Language"></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="chat">
+    <div class="topbar">
+      <span class="spacer"></span>
+      <button class="link" id="exportPdf" data-i18n="exportPdf"></button>
+    </div>
+    <div id="globalBanner"></div>
+    <div class="thread" id="thread">
+      <div class="print-head"><strong data-i18n="printTitle"></strong></div>
+      <div class="thread-inner" id="threadInner"></div>
+    </div>
+    <div class="composer">
+      <form id="form">
+        <textarea id="input" rows="1" data-i18n-ph="placeholder"></textarea>
+        <button class="btn btn-primary send" id="send" data-i18n-aria="send" disabled>↑</button>
+      </form>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status"><div></div></div>
+</body>
+</html>
